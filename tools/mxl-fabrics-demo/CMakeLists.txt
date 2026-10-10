@@ -11,6 +11,9 @@ endif()
 
 # Code shared by the target and the initiator.
 add_library(mxl-fabrics-demo-common OBJECT common.cpp)
+target_compile_features(mxl-fabrics-demo-common
+    PUBLIC
+        cxx_std_20)
 target_link_libraries(mxl-fabrics-demo-common 
     PUBLIC 
         mxl::mxl
@@ -28,17 +31,14 @@ target_link_libraries(mxl-fabrics-demo-initiator
     PRIVATE
         mxl-fabrics-demo-common)
 
-target_compile_features(mxl-fabrics-demo-common
-    PUBLIC
-        cxx_std_20)
-
 set_target_properties(
     mxl-fabrics-demo-common
     mxl-fabrics-demo-target
     mxl-fabrics-demo-initiator
         PROPERTIES
-            C_EXTENSIONS                 OFF
-            CXX_EXTENSIONS               OFF
+            C_EXTENSIONS   OFF
+            CXX_EXTENSIONS OFF
+            INSTALL_RPATH  "${MXL_TOOLS_INSTALL_RPATH}"
     )
 
 install(TARGETS mxl-fabrics-demo-target mxl-fabrics-demo-initiator
