@@ -266,6 +266,7 @@
               pkgs.ccache
               pkgs.doxygen
               pkgs.gdb
+              pkgs.rdma-core
               pkgs.reuse
               pkgs.gst_all_1.gstreamer.bin
             ]
