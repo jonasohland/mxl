@@ -100,9 +100,11 @@ namespace mxl::lib::fabrics::ofi
         return std::exchange(_pending, 0);
     }
 
-    RMAGrainEgressProtocolTemplate::RMAGrainEgressProtocolTemplate(DataLayout::Discrete layout, std::vector<Region> regions)
+    RMAGrainEgressProtocolTemplate::RMAGrainEgressProtocolTemplate(DataLayout::Discrete layout, std::vector<Region> regions,
+        WriteOrdering writeOrdering)
         : _layout{layout}
         , _regions{std::move(regions)}
+        , _writeOrdering{writeOrdering}
     {}
 
     void RMAGrainEgressProtocolTemplate::registerMemory(std::shared_ptr<Domain> domain)
@@ -273,9 +275,10 @@ namespace mxl::lib::fabrics::ofi
         return sgList;
     }
 
-    RMASampleEgressProtocolTemplate::RMASampleEgressProtocolTemplate(DataLayout::Continuous layout, Region region)
+    RMASampleEgressProtocolTemplate::RMASampleEgressProtocolTemplate(DataLayout::Continuous layout, Region region, WriteOrdering writeOrdering)
         : _layout{layout}
         , _region{region}
+        , _writeOrdering{writeOrdering}
     {}
 
     void RMASampleEgressProtocolTemplate::registerMemory(std::shared_ptr<Domain> domain)
