@@ -1,6 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Contributors to the Media eXchange Layer project.
 # SPDX-License-Identifier: Apache-2.0
-
 # Keeps jonasohland/mxl in sync with dmf-mxl/mxl.
 #
 # main and every release/* branch are fast-forwarded to upstream. They are
@@ -43,8 +42,7 @@ env:
   PATCH_BRANCH: nix-patches
   TARGET_PREFIX: nix
   # Space-separated branch names of this fork.
-  FORK_BRANCHES: >-
-    fix/gst-mxl-rs-timestamp-mode
+  FORK_BRANCHES:
 jobs:
   sync:
     if: github.repository == 'jonasohland/mxl'
