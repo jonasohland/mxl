@@ -17,6 +17,18 @@
 
 namespace mxl::lib::fabrics::ofi
 {
+    /** \brief Whether RMA writes to one target become visible there in the order they were posted.
+     *
+     * The egress protocols split one transfer into several writes and put the immediate data on the last one. The target treats that
+     * completion as the end of the transfer, which is only correct with Ordered. With Unordered, the egress protocols must make sure
+     * that the write with immediate data becomes visible after all data of the transfer.
+     */
+    enum class WriteOrdering
+    {
+        Ordered,
+        Unordered,
+    };
+
     /** \brief Interface for post-processing on transfer reception.
      *
      * Allows to abstract away any post-processing that needs to be done after a transfer completes. */
@@ -142,8 +154,9 @@ namespace mxl::lib::fabrics::ofi
     /** \brief Select an appropriate egress protocol based on the data layout
      * \param layout The data layout.
      * \param regions The regions involved.
+     * \param writeOrdering The write ordering of the selected provider.
      * \return A unique pointer to the selected egress protocol.
      */
     [[nodiscard]]
-    std::unique_ptr<EgressProtocolTemplate> selectEgressProtocol(DataLayout const& layout, std::vector<Region> regions);
+    std::unique_ptr<EgressProtocolTemplate> selectEgressProtocol(DataLayout const& layout, std::vector<Region> regions, WriteOrdering writeOrdering);
 }

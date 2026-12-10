@@ -62,7 +62,7 @@ namespace mxl::lib::fabrics::ofi
     class RMAGrainEgressProtocolTemplate final : public EgressProtocolTemplate
     {
     public:
-        RMAGrainEgressProtocolTemplate(DataLayout::Discrete layout, std::vector<Region> regions);
+        RMAGrainEgressProtocolTemplate(DataLayout::Discrete layout, std::vector<Region> regions, WriteOrdering writeOrdering);
 
         virtual void registerMemory(std::shared_ptr<Domain> domain) override;
         virtual std::unique_ptr<EgressProtocol> createInstance(Completion::Token, TargetInfo remoteInfo) override;
@@ -70,6 +70,7 @@ namespace mxl::lib::fabrics::ofi
     private:
         DataLayout::Discrete _layout;
         std::vector<Region> _regions;
+        WriteOrdering _writeOrdering;
         std::optional<std::vector<LocalRegion>> _localRegions{};
     };
 
@@ -150,7 +151,7 @@ namespace mxl::lib::fabrics::ofi
     class RMASampleEgressProtocolTemplate final : public EgressProtocolTemplate
     {
     public:
-        RMASampleEgressProtocolTemplate(DataLayout::Continuous layout, Region region);
+        RMASampleEgressProtocolTemplate(DataLayout::Continuous layout, Region region, WriteOrdering writeOrdering);
 
         virtual void registerMemory(std::shared_ptr<Domain> domain) override;
         virtual std::unique_ptr<EgressProtocol> createInstance(Completion::Token, TargetInfo remoteInfo) override;
@@ -158,6 +159,7 @@ namespace mxl::lib::fabrics::ofi
     private:
         DataLayout::Continuous _layout;
         Region _region;                          /**< Region provided by the user. */
+        WriteOrdering _writeOrdering;            /**< Write ordering of the selected provider. */
         std::optional<LocalRegion> _localRegion; /**< Registered local region corresponding to the user provided region. This is what will actually be
                                                     used for remote writes. */
     };
