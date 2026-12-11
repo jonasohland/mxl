@@ -27,7 +27,7 @@ namespace mxl::lib::fabrics::ofi
 
         auto const& write = transfer.writes.front();
         auto const byteSize = validateWrite(write, write.local.size());
-        reserveChunks(1);
+        requireQueueRoom(1);
         if (write.local.size() <= ep.info().txIovLimit())
         {
             submitChunk(ep, write.local, write.remote.sub(0, byteSize), destAddr, transfer.immData);

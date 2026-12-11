@@ -49,6 +49,10 @@ namespace mxl::lib::fabrics::ofi
                 entrySizeRequired);
         }
 
+        // Check for room before taking the next header entry. A failed transfer must not take an entry, or the ring moves ahead of the queue and a
+        // later transfer overwrites the header of a write that is still queued or in flight.
+        _writer->requireQueueRoom(1);
+
         auto const entryIndex = _entryHeaders.next();
         auto const header = AudioEntryHeader{.headIndex = headIndex, .count = count};
         std::memcpy(_entryHeaders.data(entryIndex), &header, sizeof(header));

@@ -101,7 +101,7 @@ namespace mxl::lib::fabrics::ofi
         return std::exchange(_pending, 0);
     }
 
-    void TransferWriter::reserveChunks(std::size_t chunkCount) const
+    void TransferWriter::requireQueueRoom(std::size_t chunkCount) const
     {
         if (_queue && (chunkCount > _queue->available()))
         {
@@ -172,7 +172,7 @@ namespace mxl::lib::fabrics::ofi
             validateWrite(write, iovLimit);
             chunkCount += (write.local.size() + iovLimit - 1) / iovLimit;
         }
-        reserveChunks(chunkCount);
+        requireQueueRoom(chunkCount);
 
         for (auto const& write : transfer.writes)
         {

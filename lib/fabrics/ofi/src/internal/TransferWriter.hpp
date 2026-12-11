@@ -123,12 +123,11 @@ namespace mxl::lib::fabrics::ofi
          */
         std::size_t reset() noexcept;
 
-    protected:
-        /** \brief Throw an Exception with MXL_ERR_NOT_READY if chunkCount more chunks might not fit in the queue. Call it before the
-         * first submitChunk() of a transfer.
-         */
-        void reserveChunks(std::size_t chunkCount) const;
+        /** \brief Throw an Exception with MXL_ERR_NOT_READY if chunkCount more chunks might not fit in the queue. Does nothing without
+         * a queue. */
+        void requireQueueRoom(std::size_t chunkCount) const;
 
+    protected:
         /** \brief Post one chunk of at most tx iov_limit local regions, or queue it. See the class description.
          *
          * With a queue, a chunk that the provider refuses with MXL_ERR_NOT_READY is queued and posted by a later postDeferred().
