@@ -11,10 +11,10 @@
 #include "FabricInfo.hpp"
 #include "FabricInterfaceProbe.hpp"
 #include "Protocol.hpp"
-#include "ProtocolEgressRMA.hpp"
 #include "RCInitiator.hpp"
 #include "RDMInitiator.hpp"
 #include "Region.hpp"
+#include "TransferSizing.hpp"
 #include "VerbsDevice.hpp"
 
 namespace mxl::lib::fabrics::ofi
@@ -44,7 +44,7 @@ namespace mxl::lib::fabrics::ofi
                 return selected;
             }
 
-            auto const iovLimit = std::min(maxSampleTransferIovCount(layout.asContinuous()), maxSge);
+            auto const iovLimit = std::min(maxIovsPerTransfer(layout.asContinuous()), maxSge);
             if (iovLimit <= currentLimit)
             {
                 return selected;
@@ -77,11 +77,11 @@ namespace mxl::lib::fabrics::ofi
 
         if (info.hasWriteAfterWriteOrdering())
         {
-            MXL_DEBUG("Treating RMA writes as ordered.", info->fabric_attr->prov_name);
+            MXL_DEBUG("Treating RMA writes as ordered.");
             return WriteOrdering::Ordered;
         }
 
-        MXL_DEBUG("Treating RMA writes as unordered.", info->fabric_attr->prov_name);
+        MXL_DEBUG("Treating RMA writes as unordered.");
         return WriteOrdering::Unordered;
     }
 
