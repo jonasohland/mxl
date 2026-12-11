@@ -69,6 +69,11 @@ namespace mxl::lib::fabrics::ofi
         _writer->onCompletion();
     }
 
+    void RMASampleEgressProtocol::progress(Endpoint const& ep)
+    {
+        _writer->postDeferred(ep);
+    }
+
     bool RMASampleEgressProtocol::hasPendingWork() const
     {
         return _writer->hasPendingWork();
@@ -114,19 +119,20 @@ namespace mxl::lib::fabrics::ofi
         auto const entryCount = remoteInfo.bounceBufferInfo->entryCount;
         auto const entrySize = remoteInfo.bounceBufferInfo->entrySize;
 
+        auto const queueCapacity = deferredWriteCapacity(_layout, entryCount, _writeOrdering);
         auto writer = std::unique_ptr<TransferWriter>{};
         if (needsStaging(_layout, _txIovLimit, _writeOrdering))
         {
-            MXL_DEBUG("Writes are unordered and iov limit exceeed by iov count, using staging buffer."
+            MXL_DEBUG("Writes are unordered and iov limit exceeed by iov count, using staging buffer. "
                       "tx_iov_limit={}, iov_count={}, staging_size={}",
                 _txIovLimit,
                 maxIovsPerTransfer(_layout),
                 entryCount * entrySize);
-            writer = std::make_unique<StagedTransferWriter>(token, entryCount, entrySize);
+            writer = std::make_unique<StagedTransferWriter>(token, entryCount, entrySize, queueCapacity);
         }
         else
         {
-            writer = std::make_unique<DirectTransferWriter>(token);
+            writer = std::make_unique<DirectTransferWriter>(token, queueCapacity);
         }
 
         struct MakeUniqueEnabler : RMASampleEgressProtocol

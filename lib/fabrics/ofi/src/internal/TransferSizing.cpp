@@ -34,4 +34,22 @@ namespace mxl::lib::fabrics::ofi
         auto const iovLimit = std::max(txIovLimit, std::size_t{1});
         return (maxIovsPerTransfer(continuous) + iovLimit - 1) / iovLimit;
     }
+
+    std::size_t deferredWriteCapacity(DataLayout::Discrete const& layout, WriteOrdering ordering) noexcept
+    {
+        if (ordering == WriteOrdering::Ordered)
+        {
+            return 0;
+        }
+        return maxDeferredGrainTransfers * std::max(layout.activePlaneCount(), std::size_t{1});
+    }
+
+    std::size_t deferredWriteCapacity(DataLayout::Continuous const&, std::size_t bounceBufferEntryCount, WriteOrdering ordering) noexcept
+    {
+        if (ordering == WriteOrdering::Ordered)
+        {
+            return 0;
+        }
+        return std::max(bounceBufferEntryCount, std::size_t{2}) - 1;
+    }
 }
