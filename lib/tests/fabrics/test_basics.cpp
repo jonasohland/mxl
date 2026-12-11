@@ -15,6 +15,7 @@
 #include <uuid.h>
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <picojson/wrapper.h>
 #include <rdma/fabric.h>
 #include <mxl/fabrics.h>
@@ -171,6 +172,51 @@ namespace
             },
             POLL_TIMEOUT,
             "Transfer did not complete in 5 seconds");
+    }
+
+    mxlFabricsInterfaceConfig shmInterface(char const* node)
+    {
+        return mxlFabricsInterfaceConfig{
+            .version = MXL_FABRICS_API_VERSION,
+            .provider = MXL_FABRICS_PROVIDER_SHM,
+            .caps =
+                {
+                       .version = MXL_FABRICS_API_VERSION,
+                       .flags = MXL_FABRICS_IFACE_CAP_REMOTE_WRITE,
+                       .maxMessageSize = 0,
+                       },
+            .address = {.node = node,                                  .service = "test"                                                                  },
+            .attr = nullptr
+        };
+    }
+
+    // Write a pattern that depends on the channel, the byte and the head index into an opened slice.
+    void fillSamples(mxlMutableWrappedMultiBufferSlice const& slice, std::uint64_t head)
+    {
+        for (auto channel = std::size_t{0}; channel < slice.count; ++channel)
+        {
+            auto byteIndex = std::size_t{0};
+            for (auto const& fragment : slice.base.fragments)
+            {
+                auto* begin = static_cast<std::uint8_t*>(fragment.pointer) + (slice.stride * channel);
+                for (auto i = std::size_t{0}; i < fragment.size; ++i, ++byteIndex)
+                {
+                    begin[i] = static_cast<std::uint8_t>((channel * 37U) + (byteIndex * 7U) + head);
+                }
+            }
+        }
+    }
+
+    // Gather the bytes of one channel from a slice, in sample order.
+    std::vector<std::uint8_t> channelBytes(mxlWrappedMultiBufferSlice const& slice, std::size_t channel)
+    {
+        auto bytes = std::vector<std::uint8_t>{};
+        for (auto const& fragment : slice.base.fragments)
+        {
+            auto const* begin = static_cast<std::uint8_t const*>(fragment.pointer) + (slice.stride * channel);
+            bytes.insert(bytes.end(), begin, begin + fragment.size);
+        }
+        return bytes;
     }
 }
 
@@ -1625,28 +1671,12 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
     mxlFabricsInitiator initiator;
     REQUIRE(mxlFabricsCreateInitiator(fabrics, &initiator) == MXL_STATUS_OK);
 
-    auto const makeInterface = [](char const* node)
-    {
-        return mxlFabricsInterfaceConfig{
-            .version = MXL_FABRICS_API_VERSION,
-            .provider = MXL_FABRICS_PROVIDER_SHM,
-            .caps =
-                {
-                       .version = MXL_FABRICS_API_VERSION,
-                       .flags = MXL_FABRICS_IFACE_CAP_REMOTE_WRITE,
-                       .maxMessageSize = 0,
-                       },
-            .address = {.node = node,                                  .service = "test"                                                                  },
-            .attr = nullptr
-        };
-    };
-
-    auto const targetConfig = mxlFabricsTargetConfig{.version = MXL_FABRICS_API_VERSION, .interface = makeInterface("target"), .writer = dstWriter};
+    auto const targetConfig = mxlFabricsTargetConfig{.version = MXL_FABRICS_API_VERSION, .interface = shmInterface("target"), .writer = dstWriter};
     mxlFabricsTargetInfo targetInfo;
     REQUIRE(mxlFabricsTargetSetup(target, &targetConfig, nullptr, &targetInfo) == MXL_STATUS_OK);
 
     auto const initiatorConfig = mxlFabricsInitiatorConfig{
-        .version = MXL_FABRICS_API_VERSION, .interface = makeInterface("initiator"), .reader = srcReader};
+        .version = MXL_FABRICS_API_VERSION, .interface = shmInterface("initiator"), .reader = srcReader};
     REQUIRE(mxlFabricsInitiatorSetup(initiator, &initiatorConfig, nullptr) == MXL_STATUS_OK);
     REQUIRE(mxlFabricsInitiatorAddTarget(initiator, targetInfo) == MXL_STATUS_OK);
 
@@ -1654,18 +1684,6 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
     std::size_t readCount;
     waitForConnection([&]() { mxlFabricsTargetReadSamplesNonBlocking(target, &readIndex, &readCount); },
         [&]() { return mxlFabricsInitiatorMakeProgressNonBlocking(initiator); });
-
-    // Gather the bytes of one channel from a slice, in sample order.
-    auto const channelBytes = [](mxlWrappedMultiBufferSlice const& slice, std::size_t channel)
-    {
-        auto bytes = std::vector<std::uint8_t>{};
-        for (auto const& fragment : slice.base.fragments)
-        {
-            auto const* begin = static_cast<std::uint8_t const*>(fragment.pointer) + (slice.stride * channel);
-            bytes.insert(bytes.end(), begin, begin + fragment.size);
-        }
-        return bytes;
-    };
 
     // Head indices of the transfers. Each transfer covers [head - batch, head), so the second one wraps the ring buffer.
     auto const heads = std::array{bufferLength - batch, bufferLength + (batch / 2), bufferLength + (2 * batch)};
@@ -1675,18 +1693,7 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
 
         mxlMutableWrappedMultiBufferSlice writeSlice;
         REQUIRE(mxlFlowWriterOpenSamples(srcWriter, head, batch, &writeSlice) == MXL_STATUS_OK);
-        for (auto channel = std::size_t{0}; channel < writeSlice.count; ++channel)
-        {
-            auto byteIndex = std::size_t{0};
-            for (auto const& fragment : writeSlice.base.fragments)
-            {
-                auto* begin = static_cast<std::uint8_t*>(fragment.pointer) + (writeSlice.stride * channel);
-                for (auto i = std::size_t{0}; i < fragment.size; ++i, ++byteIndex)
-                {
-                    begin[i] = static_cast<std::uint8_t>((channel * 37U) + (byteIndex * 7U) + head);
-                }
-            }
-        }
+        fillSamples(writeSlice, head);
         REQUIRE(mxlFlowWriterCommitSamples(srcWriter) == MXL_STATUS_OK);
 
         // The target must make progress while the transfer starts, so its read can already return the samples here.
@@ -1727,6 +1734,164 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
             REQUIRE(channelBytes(dstSlice, channel) == channelBytes(srcSlice, channel));
         }
     }
+
+    mxlFabricsFreeTargetInfo(targetInfo);
+    REQUIRE(mxlFabricsDestroyInitiator(fabrics, initiator) == MXL_STATUS_OK);
+    REQUIRE(mxlFabricsDestroyTarget(fabrics, target) == MXL_STATUS_OK);
+    REQUIRE(mxlReleaseFlowReader(instance, dstReader) == MXL_STATUS_OK);
+    REQUIRE(mxlReleaseFlowWriter(instance, dstWriter) == MXL_STATUS_OK);
+    REQUIRE(mxlReleaseFlowReader(instance, srcReader) == MXL_STATUS_OK);
+    REQUIRE(mxlReleaseFlowWriter(instance, srcWriter) == MXL_STATUS_OK);
+    REQUIRE(mxlFabricsDestroyInstance(fabrics) == MXL_STATUS_OK);
+    REQUIRE(mxlDestroyInstance(instance) == MXL_STATUS_OK);
+}
+
+TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Samples refused by a full queue can be retried",
+    "[Fabrics][Transfer][Flows][Samples][Queue]")
+{
+    // shm does not report FI_ORDER_WAW, so the initiator posts one transfer at a time and queues the others. Without progress calls
+    // the queue fills up and a transfer is refused with MXL_ERR_NOT_READY. The refused transfer must not change the queued transfers,
+    // and a retry with the same arguments must deliver it.
+    // With 1 channel a transfer has 3 iovs and fits the shm tx iov_limit of 4, so queued writes point at the header entries of the
+    // initiator. With 8 channels the initiator copies each transfer into its staging buffer.
+    auto const channelCount = GENERATE(1U, 8U);
+    CAPTURE(channelCount);
+    constexpr auto batch = std::size_t{16};
+    constexpr auto maxTransfers = std::size_t{1024};
+
+    auto flowDef = mxl::tests::readFile("../data/audio_flow.json");
+    auto jsonValue = picojson::value{};
+    REQUIRE(picojson::parse(jsonValue, flowDef).empty());
+    auto root = jsonValue.get<picojson::object>();
+    root.at("channel_count") = picojson::value{static_cast<double>(channelCount)};
+
+    auto engine = std::mt19937{std::random_device{}()};
+    auto uuidGen = uuids::uuid_random_generator{engine};
+    auto const srcFlowId = uuids::to_string(uuidGen());
+    auto const dstFlowId = uuids::to_string(uuidGen());
+    root.at("id") = picojson::value{srcFlowId};
+    auto const srcFlowDef = picojson::value{root}.serialize();
+    root.at("id") = picojson::value{dstFlowId};
+    auto const dstFlowDef = picojson::value{root}.serialize();
+
+    auto instance = mxlCreateInstance(domain.c_str(), "");
+    mxlFabricsInstance fabrics;
+    REQUIRE(mxlFabricsCreateInstance(instance, nullptr, &fabrics) == MXL_STATUS_OK);
+
+    mxlFlowWriter srcWriter;
+    mxlFlowConfigInfo srcConfig;
+    REQUIRE(mxlCreateFlowWriter(instance, srcFlowDef.c_str(), nullptr, &srcWriter, &srcConfig, nullptr) == MXL_STATUS_OK);
+    mxlFlowReader srcReader;
+    REQUIRE(mxlCreateFlowReader(instance, srcFlowId.c_str(), "", &srcReader) == MXL_STATUS_OK);
+
+    mxlFlowWriter dstWriter;
+    REQUIRE(mxlCreateFlowWriter(instance, dstFlowDef.c_str(), nullptr, &dstWriter, nullptr, nullptr) == MXL_STATUS_OK);
+    mxlFlowReader dstReader;
+    REQUIRE(mxlCreateFlowReader(instance, dstFlowId.c_str(), "", &dstReader) == MXL_STATUS_OK);
+
+    mxlFabricsTarget target;
+    REQUIRE(mxlFabricsCreateTarget(fabrics, &target) == MXL_STATUS_OK);
+    mxlFabricsInitiator initiator;
+    REQUIRE(mxlFabricsCreateInitiator(fabrics, &initiator) == MXL_STATUS_OK);
+
+    auto const targetConfig = mxlFabricsTargetConfig{.version = MXL_FABRICS_API_VERSION, .interface = shmInterface("target"), .writer = dstWriter};
+    mxlFabricsTargetInfo targetInfo;
+    REQUIRE(mxlFabricsTargetSetup(target, &targetConfig, nullptr, &targetInfo) == MXL_STATUS_OK);
+
+    auto const initiatorConfig = mxlFabricsInitiatorConfig{
+        .version = MXL_FABRICS_API_VERSION, .interface = shmInterface("initiator"), .reader = srcReader};
+    REQUIRE(mxlFabricsInitiatorSetup(initiator, &initiatorConfig, nullptr) == MXL_STATUS_OK);
+    REQUIRE(mxlFabricsInitiatorAddTarget(initiator, targetInfo) == MXL_STATUS_OK);
+
+    std::uint64_t readIndex;
+    std::size_t readCount;
+    waitForConnection([&]() { mxlFabricsTargetReadSamplesNonBlocking(target, &readIndex, &readCount); },
+        [&]() { return mxlFabricsInitiatorMakeProgressNonBlocking(initiator); });
+
+    // Post transfers without progress calls until one is refused.
+    auto const firstHead = std::uint64_t{srcConfig.continuous.bufferLength};
+    auto posted = std::vector<std::uint64_t>{};
+    auto refusedHead = std::uint64_t{0};
+    for (auto i = std::size_t{0}; i < maxTransfers; ++i)
+    {
+        auto const head = firstHead + ((i + 1) * batch);
+
+        mxlMutableWrappedMultiBufferSlice writeSlice;
+        REQUIRE(mxlFlowWriterOpenSamples(srcWriter, head, batch, &writeSlice) == MXL_STATUS_OK);
+        fillSamples(writeSlice, head);
+        REQUIRE(mxlFlowWriterCommitSamples(srcWriter) == MXL_STATUS_OK);
+
+        auto const status = mxlFabricsInitiatorTransferSamples(initiator, head, batch);
+        if (status == MXL_ERR_NOT_READY)
+        {
+            refusedHead = head;
+            // Refusing it again must not change anything either.
+            for (auto retry = 0; retry < 3; ++retry)
+            {
+                REQUIRE(mxlFabricsInitiatorTransferSamples(initiator, head, batch) == MXL_ERR_NOT_READY);
+            }
+            break;
+        }
+        REQUIRE(status == MXL_STATUS_OK);
+        posted.push_back(head);
+    }
+    REQUIRE(refusedHead != 0);
+    REQUIRE(posted.size() >= 2);
+    // All transfers must fit in the source ring buffer, so that the source data is still there when it is compared.
+    REQUIRE((posted.size() + 1) * batch < srcConfig.continuous.bufferLength);
+
+    // The target must report the posted transfers in order, each with its own data. Retry the refused transfer once the queue has room.
+    auto const checkReceived = [&](std::uint64_t head)
+    {
+        CAPTURE(head);
+        REQUIRE(readIndex == head);
+        REQUIRE(readCount == batch);
+
+        mxlMutableWrappedMultiBufferSlice receivedSlice;
+        REQUIRE(mxlFlowWriterOpenSamples(dstWriter, readIndex, readCount, &receivedSlice) == MXL_STATUS_OK);
+        REQUIRE(mxlFlowWriterCommitSamples(dstWriter) == MXL_STATUS_OK);
+
+        mxlWrappedMultiBufferSlice srcSlice;
+        REQUIRE(mxlFlowReaderGetSamplesNonBlocking(srcReader, head, batch, &srcSlice) == MXL_STATUS_OK);
+        mxlWrappedMultiBufferSlice dstSlice;
+        REQUIRE(mxlFlowReaderGetSamplesNonBlocking(dstReader, head, batch, &dstSlice) == MXL_STATUS_OK);
+        for (auto channel = std::size_t{0}; channel < channelCount; ++channel)
+        {
+            CAPTURE(channel);
+            REQUIRE(channelBytes(dstSlice, channel) == channelBytes(srcSlice, channel));
+        }
+    };
+
+    auto expected = posted;
+    auto received = std::size_t{0};
+    auto retried = false;
+    pollUntilSuccess(
+        [&]()
+        {
+            requireProgressStatus([&]() { return mxlFabricsInitiatorMakeProgressNonBlocking(initiator); }, "initiator");
+            if (!retried)
+            {
+                auto const status = mxlFabricsInitiatorTransferSamples(initiator, refusedHead, batch);
+                REQUIRE(((status == MXL_STATUS_OK) || (status == MXL_ERR_NOT_READY)));
+                if (status == MXL_STATUS_OK)
+                {
+                    expected.push_back(refusedHead);
+                    retried = true;
+                }
+            }
+
+            auto const status = mxlFabricsTargetReadSamplesNonBlocking(target, &readIndex, &readCount);
+            REQUIRE(((status == MXL_STATUS_OK) || (status == MXL_ERR_NOT_READY)));
+            if (status == MXL_STATUS_OK)
+            {
+                REQUIRE(received < expected.size());
+                checkReceived(expected[received]);
+                ++received;
+            }
+            return retried && (received == expected.size());
+        },
+        POLL_TIMEOUT,
+        "The queued and the retried transfers did not arrive in 5 seconds");
 
     mxlFabricsFreeTargetInfo(targetInfo);
     REQUIRE(mxlFabricsDestroyInitiator(fabrics, initiator) == MXL_STATUS_OK);
