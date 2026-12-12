@@ -174,7 +174,7 @@ namespace
             "Transfer did not complete in 5 seconds");
     }
 
-    mxlFabricsInterfaceConfig shmInterface(char const* node)
+    mxlFabricsInterfaceConfig shmInterface(char const* node, char const* service = "test")
     {
         return mxlFabricsInterfaceConfig{
             .version = MXL_FABRICS_API_VERSION,
@@ -185,7 +185,7 @@ namespace
                        .flags = MXL_FABRICS_IFACE_CAP_REMOTE_WRITE,
                        .maxMessageSize = 0,
                        },
-            .address = {.node = node,                                  .service = "test"                                                                  },
+            .address = {.node = node,                                  .service = service                                                                  },
             .attr = nullptr
         };
     }
@@ -902,6 +902,8 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Gr
 
     SECTION("RC")
     {
+        // tcp orders writes. Also run the unordered write path, which providers such as EFA use.
+        auto const* const initiatorOptions = GENERATE(as<char const*>{}, nullptr, R"({"forceUnorderedWrites": true})");
         auto targetConfig = mxlFabricsTargetConfig{
             .version = MXL_FABRICS_API_VERSION,
             .interface = {.version = MXL_FABRICS_API_VERSION,
@@ -931,7 +933,7 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Gr
                           .attr = nullptr},
             .reader = reader,
         };
-        REQUIRE(mxlFabricsInitiatorSetup(initiator, &initiatorConfig, nullptr) == MXL_STATUS_OK);
+        REQUIRE(mxlFabricsInitiatorSetup(initiator, &initiatorConfig, initiatorOptions) == MXL_STATUS_OK);
         REQUIRE(mxlFabricsInitiatorAddTarget(initiator, targetInfo) == MXL_STATUS_OK);
 
         std::uint64_t dummyIndex;
@@ -1061,6 +1063,8 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
 
     SECTION("RC")
     {
+        // tcp orders writes. Also run the unordered write path, which providers such as EFA use.
+        auto const* const initiatorOptions = GENERATE(as<char const*>{}, nullptr, R"({"forceUnorderedWrites": true})");
         auto targetConfig = mxlFabricsTargetConfig{
             .version = MXL_FABRICS_API_VERSION,
             .interface = {.version = MXL_FABRICS_API_VERSION,
@@ -1090,7 +1094,7 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
                           .attr = nullptr},
             .reader = reader,
         };
-        REQUIRE(mxlFabricsInitiatorSetup(initiator, &initiatorConfig, nullptr) == MXL_STATUS_OK);
+        REQUIRE(mxlFabricsInitiatorSetup(initiator, &initiatorConfig, initiatorOptions) == MXL_STATUS_OK);
         REQUIRE(mxlFabricsInitiatorAddTarget(initiator, targetInfo) == MXL_STATUS_OK);
 
         std::uint64_t dummyIndex;
@@ -1236,6 +1240,8 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Gr
 
     SECTION("RC")
     {
+        // tcp orders writes. Also run the unordered write path, which providers such as EFA use.
+        auto const* const initiatorOptions = GENERATE(as<char const*>{}, nullptr, R"({"forceUnorderedWrites": true})");
         auto initiatorConfig = mxlFabricsInitiatorConfig{
             .version = MXL_FABRICS_API_VERSION,
             .interface = {.version = MXL_FABRICS_API_VERSION,
@@ -1250,7 +1256,7 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Gr
             .reader = reader,
         };
 
-        REQUIRE(mxlFabricsInitiatorSetup(initiator, &initiatorConfig, nullptr) == MXL_STATUS_OK);
+        REQUIRE(mxlFabricsInitiatorSetup(initiator, &initiatorConfig, initiatorOptions) == MXL_STATUS_OK);
 
         std::array<mxlFabricsTargetConfig, nbTargets> targetConfig;
         std::array<mxlFabricsTargetInfo, nbTargets> targetInfo;
@@ -1447,6 +1453,8 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
 
     SECTION("RC")
     {
+        // tcp orders writes. Also run the unordered write path, which providers such as EFA use.
+        auto const* const initiatorOptions = GENERATE(as<char const*>{}, nullptr, R"({"forceUnorderedWrites": true})");
         auto initiatorConfig = mxlFabricsInitiatorConfig{
             .version = MXL_FABRICS_API_VERSION,
             .interface = {.version = MXL_FABRICS_API_VERSION,
@@ -1461,7 +1469,7 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
             .reader = reader,
         };
 
-        REQUIRE(mxlFabricsInitiatorSetup(initiator, &initiatorConfig, nullptr) == MXL_STATUS_OK);
+        REQUIRE(mxlFabricsInitiatorSetup(initiator, &initiatorConfig, initiatorOptions) == MXL_STATUS_OK);
 
         std::array<mxlFabricsTargetConfig, nbTargets> targetConfig;
         std::array<mxlFabricsTargetInfo, nbTargets> targetInfo;
@@ -1794,12 +1802,16 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
     mxlFabricsInitiator initiator;
     REQUIRE(mxlFabricsCreateInitiator(fabrics, &initiator) == MXL_STATUS_OK);
 
-    auto const targetConfig = mxlFabricsTargetConfig{.version = MXL_FABRICS_API_VERSION, .interface = shmInterface("target"), .writer = dstWriter};
+    // Each section uses its own shm names. With libfabric 2.7 and 2.8, endpoints that reuse the names of closed endpoints in the same process
+    // make transfers hang or crash.
+    auto const service = "queue" + std::to_string(channelCount);
+    auto const targetConfig = mxlFabricsTargetConfig{
+        .version = MXL_FABRICS_API_VERSION, .interface = shmInterface("target", service.c_str()), .writer = dstWriter};
     mxlFabricsTargetInfo targetInfo;
     REQUIRE(mxlFabricsTargetSetup(target, &targetConfig, nullptr, &targetInfo) == MXL_STATUS_OK);
 
     auto const initiatorConfig = mxlFabricsInitiatorConfig{
-        .version = MXL_FABRICS_API_VERSION, .interface = shmInterface("initiator"), .reader = srcReader};
+        .version = MXL_FABRICS_API_VERSION, .interface = shmInterface("initiator", service.c_str()), .reader = srcReader};
     REQUIRE(mxlFabricsInitiatorSetup(initiator, &initiatorConfig, nullptr) == MXL_STATUS_OK);
     REQUIRE(mxlFabricsInitiatorAddTarget(initiator, targetInfo) == MXL_STATUS_OK);
 
@@ -1892,6 +1904,18 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
         },
         POLL_TIMEOUT,
         "The queued and the retried transfers did not arrive in 5 seconds");
+
+    // Read the completions of all writes before the initiator is destroyed. Otherwise destroying it waits for them until a timeout.
+    pollUntilSuccess(
+        [&]()
+        {
+            REQUIRE(mxlFabricsTargetReadSamplesNonBlocking(target, &readIndex, &readCount) == MXL_ERR_NOT_READY);
+            auto const status = mxlFabricsInitiatorMakeProgressNonBlocking(initiator);
+            REQUIRE(((status == MXL_STATUS_OK) || (status == MXL_ERR_NOT_READY)));
+            return status == MXL_STATUS_OK;
+        },
+        POLL_TIMEOUT,
+        "The initiator did not complete its writes in 5 seconds");
 
     mxlFabricsFreeTargetInfo(targetInfo);
     REQUIRE(mxlFabricsDestroyInitiator(fabrics, initiator) == MXL_STATUS_OK);
@@ -2129,6 +2153,18 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Initiator s
         REQUIRE(setupWithOptions(R"({"cqDepth": 1e300})") == MXL_ERR_INVALID_ARG);
         // Malformed JSON.
         REQUIRE(setupWithOptions("{not json") == MXL_ERR_INVALID_ARG);
+    }
+
+    SECTION("a boolean forceUnorderedWrites option is accepted")
+    {
+        REQUIRE(setupWithOptions(R"({"forceUnorderedWrites": true})") == MXL_STATUS_OK);
+        REQUIRE(setupWithOptions(R"({"forceUnorderedWrites": false, "cqDepth": 64})") == MXL_STATUS_OK);
+    }
+
+    SECTION("a forceUnorderedWrites option that is not a boolean is rejected")
+    {
+        REQUIRE(setupWithOptions(R"({"forceUnorderedWrites": 1})") == MXL_ERR_INVALID_ARG);
+        REQUIRE(setupWithOptions(R"({"forceUnorderedWrites": "true"})") == MXL_ERR_INVALID_ARG);
     }
 
     REQUIRE(mxlFabricsDestroyInstance(fabrics) == MXL_STATUS_OK);

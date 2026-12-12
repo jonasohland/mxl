@@ -47,3 +47,24 @@ TEST_CASE("ofi: maxWritesPerTransfer for video is one write per active plane", "
     REQUIRE(maxWritesPerTransfer(twoPlanes, 1, WriteOrdering::Ordered) == 2);
     REQUIRE(maxWritesPerTransfer(twoPlanes, 4, WriteOrdering::Unordered) == 2);
 }
+
+TEST_CASE("ofi: initiatorCqDepth makes room for the writes of the default number of transfers", "[ofi][TransferSizing]")
+{
+    auto const audio = DataLayout::fromContinuous(Audio.sampleSize, Audio.channelCount, Audio.bufferLength);
+    auto const twoPlanes = DataLayout::fromDiscrete(std::array<std::uint32_t, MXL_MAX_PLANES_PER_GRAIN>{5120, 1920}, 1080);
+
+    // Ordered audio with 5 iovs and an iov_limit of 2 takes 3 writes per transfer. Unordered audio is staged into one write.
+    REQUIRE(initiatorCqDepth(audio, 0, 2, WriteOrdering::Ordered) == defaultTransfersPerProgress * 3);
+    REQUIRE(initiatorCqDepth(audio, 0, 2, WriteOrdering::Unordered) == defaultTransfersPerProgress);
+    REQUIRE(initiatorCqDepth(audio, 0, 5, WriteOrdering::Ordered) == defaultTransfersPerProgress);
+    REQUIRE(initiatorCqDepth(twoPlanes, 0, 4, WriteOrdering::Ordered) == defaultTransfersPerProgress * 2);
+}
+
+TEST_CASE("ofi: initiatorCqDepth is at least the transmit queue size", "[ofi][TransferSizing]")
+{
+    auto const twoPlanes = DataLayout::fromDiscrete(std::array<std::uint32_t, MXL_MAX_PLANES_PER_GRAIN>{5120, 1920}, 1080);
+
+    // The transmit queue size counts writes, so it is not multiplied by the writes per transfer.
+    REQUIRE(initiatorCqDepth(twoPlanes, 4096, 4, WriteOrdering::Unordered) == 4096);
+    REQUIRE(initiatorCqDepth(twoPlanes, 4, 4, WriteOrdering::Ordered) == defaultTransfersPerProgress * 2);
+}

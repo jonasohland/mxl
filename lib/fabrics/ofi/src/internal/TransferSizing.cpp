@@ -35,6 +35,11 @@ namespace mxl::lib::fabrics::ofi
         return (maxIovsPerTransfer(continuous) + iovLimit - 1) / iovLimit;
     }
 
+    std::size_t initiatorCqDepth(DataLayout const& layout, std::size_t txSize, std::size_t txIovLimit, WriteOrdering ordering)
+    {
+        return std::max(txSize, defaultTransfersPerProgress * maxWritesPerTransfer(layout, txIovLimit, ordering));
+    }
+
     std::size_t deferredWriteCapacity(DataLayout::Discrete const& layout, WriteOrdering ordering) noexcept
     {
         if (ordering == WriteOrdering::Ordered)
