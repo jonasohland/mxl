@@ -273,6 +273,20 @@
             ++ pkgs.mxl.gstRuntimePlugins;
 
             VCPKG_ROOT = "${vcpkgStub}";
+
+            # The Nix compiler wrapper adds the include paths of the
+            # dependencies through NIX_CFLAGS_COMPILE, which ccache does not
+            # hash. Without this, ccache returns objects built against the
+            # headers of an older flake.lock. The default mtime check of the
+            # compiler does not help, because every store file has the same
+            # mtime. The store paths of the compiler wrappers change when the
+            # compiler or its flags change.
+            shellHook = ''
+              export CCACHE_COMPILERCHECK="string:$(
+                printf '%s\n' "$NIX_CFLAGS_COMPILE" ${llvm.clang} ${pkgs.stdenv.cc} |
+                  sha256sum | cut -c1-16
+              )"
+            '';
           };
         }
       );
