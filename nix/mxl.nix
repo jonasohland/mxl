@@ -18,6 +18,7 @@
   gst_all_1,
   libfabric,
   libuuid,
+  rdma-core,
   microsoft-gsl,
   pcapplusplus,
   picojson,
@@ -81,7 +82,11 @@ stdenv.mkDerivation {
     libfabric
     # lib/fabrics/ofi includes <uuid/uuid.h> from the system.
     libuuid
-  ];
+  ]
+  # On Linux, MXL_ENABLE_FABRICS_IBVERBS_QUERY is ON by default and the fabrics
+  # library links libibverbs from rdma-core. The releases do not have the
+  # option and do not use it.
+  ++ lib.optional (enableFabrics && stdenv.hostPlatform.isLinux) rdma-core;
 
   # The tests on release/v1.1 read pcap files with PcapPlusPlus on Linux. The
   # tests on main do not look for it.
