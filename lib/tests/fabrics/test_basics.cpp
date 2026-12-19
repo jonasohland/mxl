@@ -22,6 +22,7 @@
 #include "mxl/flow.h"
 #include "mxl/mxl.h"
 #include "../Utils.hpp"
+#include "ShmProvider.hpp"
 
 #ifdef MXL_FABRICS_OFI
 // clang-format off
@@ -220,9 +221,9 @@ namespace
     }
 }
 
-TEST_CASE("Fabrics basic creation/destroy", "[fabrics][basics]")
+TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics basic creation/destroy", "[fabrics][basics]")
 {
-    auto instance = mxlCreateInstance("/dev/shm/", "");
+    auto instance = mxlCreateInstance(domain.c_str(), "");
 
     mxlFabricsInstance fabrics;
     SECTION("instance creation/destruction")
@@ -566,6 +567,11 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics connection o
 TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics connectionless remove target with transfers in flight",
     "[fabrics][connectionless][shutdown]")
 {
+    if (!mxl::tests::isShmProviderAvailable())
+    {
+        SKIP("libfabric has no shm provider on this platform");
+    }
+
     auto instance = mxlCreateInstance(domain.c_str(), "");
 
     auto flowDef = mxl::tests::readFile("../data/v210_flow.json");
@@ -795,6 +801,11 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics connection o
 
 TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics connectionless activation tests", "[fabrics][connectionless][activation]")
 {
+    if (!mxl::tests::isShmProviderAvailable())
+    {
+        SKIP("libfabric has no shm provider on this platform");
+    }
+
     auto instance = mxlCreateInstance(domain.c_str(), "");
 
     auto flowDef = mxl::tests::readFile("../data/v210_flow.json");
@@ -968,6 +979,11 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Gr
 
     SECTION("RDM")
     {
+        if (!mxl::tests::isShmProviderAvailable())
+        {
+            SKIP("libfabric has no shm provider on this platform");
+        }
+
         auto targetConfig = mxlFabricsTargetConfig{
             .version = MXL_FABRICS_API_VERSION,
             .interface = {.version = MXL_FABRICS_API_VERSION,
@@ -1130,6 +1146,11 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
 
     SECTION("RDM")
     {
+        if (!mxl::tests::isShmProviderAvailable())
+        {
+            SKIP("libfabric has no shm provider on this platform");
+        }
+
         auto targetConfig = mxlFabricsTargetConfig{
             .version = MXL_FABRICS_API_VERSION,
             .interface = {.version = MXL_FABRICS_API_VERSION,
@@ -1324,6 +1345,11 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Gr
 
     SECTION("RDM")
     {
+        if (!mxl::tests::isShmProviderAvailable())
+        {
+            SKIP("libfabric has no shm provider on this platform");
+        }
+
         auto initiatorConfig = mxlFabricsInitiatorConfig{
             .version = MXL_FABRICS_API_VERSION,
             .interface = {.version = MXL_FABRICS_API_VERSION,
@@ -1539,6 +1565,11 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
 
     SECTION("RDM")
     {
+        if (!mxl::tests::isShmProviderAvailable())
+        {
+            SKIP("libfabric has no shm provider on this platform");
+        }
+
         auto initiatorConfig = mxlFabricsInitiatorConfig{
             .version = MXL_FABRICS_API_VERSION,
             .interface = {.version = MXL_FABRICS_API_VERSION,
