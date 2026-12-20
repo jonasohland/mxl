@@ -11,6 +11,7 @@
   ninja,
   pkg-config,
   makeWrapper,
+  darwinMinVersionHook,
   ada,
   catch2_3,
   cli11,
@@ -32,8 +33,9 @@
   # from .git, which is not part of the source in a Nix build, and falls back
   # to "unknown".
   gitHash ? null,
-  # The OFI fabrics backend needs libfabric, which is only packaged for Linux.
-  enableFabrics ? stdenv.hostPlatform.isLinux,
+  # The OFI fabrics backend needs libfabric. The releases build it on Linux
+  # only; main also builds it on macOS.
+  enableFabrics ? lib.meta.availableOn stdenv.hostPlatform libfabric,
   # null keeps the CMake default (x86-64-v3 or armv8.5-a). An empty string
   # builds for the baseline of the target platform.
   targetArch ? null,
@@ -78,11 +80,13 @@ stdenv.mkDerivation {
     gst_all_1.gstreamer
     gst_all_1.gst-plugins-base
   ]
-  ++ lib.optionals enableFabrics [
-    libfabric
-    # lib/fabrics/ofi includes <uuid/uuid.h> from the system.
-    libuuid
-  ]
+  ++ lib.optional enableFabrics libfabric
+  # lib/fabrics/ofi includes <uuid/uuid.h>. The macOS SDK has it; on Linux it
+  # comes from util-linux.
+  ++ lib.optional (enableFabrics && stdenv.hostPlatform.isLinux) libuuid
+  # lib/internal/src/Sync.cpp uses os_sync_wait_on_address, which macOS has
+  # since 14.4. The nixpkgs default deployment target is older.
+  ++ lib.optional stdenv.hostPlatform.isDarwin (darwinMinVersionHook "14.4")
   # On Linux, MXL_ENABLE_FABRICS_IBVERBS_QUERY is ON by default and the fabrics
   # library links libibverbs from rdma-core. The releases do not have the
   # option and do not use it.
@@ -98,7 +102,16 @@ stdenv.mkDerivation {
     # ON or OFF instead of lib.cmakeBool's TRUE or FALSE, because the
     # pkg-config consumer test only accepts ON or OFF for this value.
     (lib.cmakeFeature "MXL_ENABLE_FABRICS_OFI" (if enableFabrics then "ON" else "OFF"))
+    # MXL has no C++20 modules. With clang, as on macOS, CMake would run
+    # clang-scan-deps, which does not see the include paths that the Nix
+    # compiler wrapper adds, and the scan fails.
+    (lib.cmakeBool "CMAKE_CXX_SCAN_FOR_MODULES" false)
   ]
+  # rdma-core is Linux only. Sources that default this option to ON on every
+  # platform would otherwise look for libibverbs on macOS.
+  ++ lib.optional (!stdenv.hostPlatform.isLinux) (
+    lib.cmakeBool "MXL_ENABLE_FABRICS_IBVERBS_QUERY" false
+  )
   ++ lib.optional (targetArch != null) (lib.cmakeFeature "MXL_TARGET_ARCH" targetArch);
 
   # ctest runs each Catch2 test case in its own process. The cases use the

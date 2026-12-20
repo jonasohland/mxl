@@ -22,11 +22,10 @@
       inherit (nixpkgs) lib;
       fs = lib.fileset;
 
-      # The Rust plugins load libmxl.so by name and libfabric is Linux only, so
-      # only Linux systems are listed.
       systems = [
         "x86_64-linux"
         "aarch64-linux"
+        "aarch64-darwin"
       ];
 
       forAllSystems =
@@ -109,8 +108,6 @@
       # Same version as .devcontainer/scripts/common/rust/install-rust.sh.
       rustToolchainFor = pkgs: pkgs.rust-bin.stable."1.90.0".default;
 
-      # Tools that tools/CMakeLists.txt builds. The fabrics tools are built
-      # because the mxl package enables MXL_ENABLE_FABRICS_OFI on Linux.
       tools = [
         "mxl-info"
         "mxl-data-probe"
@@ -176,6 +173,7 @@
               };
               patches = releasePatches version;
               gitHash = shortRev release.rev;
+              enableFabrics = final.stdenv.hostPlatform.isLinux;
             }
           )
         ) releases
@@ -184,13 +182,11 @@
       packages = forAllSystems (
         pkgs:
         {
-          inherit (pkgs)
-            mxl
-            gst-plugins-mxl
-            gst-mxl-env
-            picojson
-            ;
+          inherit (pkgs) mxl picojson;
           default = pkgs.mxl;
+        }
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          inherit (pkgs) gst-plugins-mxl gst-mxl-env;
         }
         // lib.getAttrs (releaseAttrs ++ lib.attrNames releaseLines) pkgs
       );
@@ -209,6 +205,8 @@
         lib.genAttrs tools (mkApp pkgs.mxl)
         // {
           default = mkApp pkgs.mxl "mxl-info";
+        }
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           gst-launch = mkApp pkgs.gst-mxl-env "gst-launch-1.0";
           gst-inspect = mkApp pkgs.gst-mxl-env "gst-inspect-1.0";
         }
@@ -218,6 +216,7 @@
         pkgs:
         let
           llvm = pkgs.llvmPackages_19;
+          inherit (pkgs.stdenv.hostPlatform) isLinux isDarwin;
           rustToolchain = (rustToolchainFor pkgs).override {
             extensions = [
               "rust-src"
@@ -238,9 +237,9 @@
             # Dependencies come from the Nix dev shell.
             set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
           '';
-          # The Clang presets link with -fuse-ld=lld. Without this, clang uses
-          # the host's ld.lld, which does not add the run paths of Nix
-          # libraries, and the binaries fail to load them. Only ld.lld is
+          # The Linux Clang presets link with -fuse-ld=lld. Without this,
+          # clang uses the host's ld.lld, which does not add the run paths of
+          # Nix libraries, and the binaries fail to load them. Only ld.lld is
           # linked, so the GCC presets keep GNU ld.
           wrappedLld = pkgs.runCommand "ld.lld-wrapped" { } ''
             mkdir -p "$out/bin"
@@ -260,17 +259,20 @@
               pkgs.cargo-machete
               pkgs.cargo-nextest
               pkgs.cargo-outdated
-              llvm.clang
               llvm.clang-tools
-              wrappedLld
               pkgs.ccache
               pkgs.doxygen
-              pkgs.gdb
-              pkgs.rdma-core
               pkgs.reuse
               pkgs.gst_all_1.gstreamer.bin
             ]
-            ++ pkgs.mxl.gstRuntimePlugins;
+            ++ pkgs.mxl.gstRuntimePlugins
+            ++ lib.optionals isLinux [
+              llvm.clang
+              wrappedLld
+              pkgs.gdb
+              pkgs.rdma-core
+            ]
+            ++ lib.optional isDarwin llvm.lldb;
 
             VCPKG_ROOT = "${vcpkgStub}";
 
@@ -283,9 +285,17 @@
             # compiler or its flags change.
             shellHook = ''
               export CCACHE_COMPILERCHECK="string:$(
-                printf '%s\n' "$NIX_CFLAGS_COMPILE" ${llvm.clang} ${pkgs.stdenv.cc} |
+                printf '%s\n' "$NIX_CFLAGS_COMPILE" ${
+                  lib.concatStringsSep " " ([ pkgs.stdenv.cc ] ++ lib.optional isLinux llvm.clang)
+                } |
                   sha256sum | cut -c1-16
               )"
+            ''
+            # The Rust toolchain and bindgenHook propagate the macOS stdenv
+            # compiler, a newer clang whose clang-format and clang-tidy come
+            # before clang-tools in PATH.
+            + lib.optionalString isDarwin ''
+              export PATH="${llvm.clang-tools}/bin:$PATH"
             '';
           };
         }
@@ -294,7 +304,10 @@
       checks = forAllSystems (
         pkgs:
         {
-          inherit (pkgs) mxl gst-plugins-mxl gst-mxl-env;
+          inherit (pkgs) mxl;
+        }
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          inherit (pkgs) gst-plugins-mxl gst-mxl-env;
         }
         // lib.getAttrs releaseAttrs pkgs
       );
