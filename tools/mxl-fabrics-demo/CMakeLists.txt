@@ -14,38 +14,52 @@ if(NOT TARGET ada::ada)
 endif()
 
 # Code shared by the target and the initiator.
-add_library(mxl-fabrics-demo-common OBJECT common.cpp)
+add_library(mxl-fabrics-demo-common OBJECT)
 target_compile_features(mxl-fabrics-demo-common
     PUBLIC
         cxx_std_20)
-target_link_libraries(mxl-fabrics-demo-common 
-    PUBLIC 
+target_sources(mxl-fabrics-demo-common
+    PRIVATE
+        common.cpp)
+target_link_libraries(mxl-fabrics-demo-common
+    PUBLIC
         mxl::mxl
-        mxl::mxl-fabrics 
+        mxl::mxl-fabrics
         fmt::fmt
         CLI11::CLI11
     PRIVATE
         ada::ada)
+set_target_properties(mxl-fabrics-demo-common
+    PROPERTIES
+        C_EXTENSIONS   OFF
+        CXX_EXTENSIONS OFF)
 
-add_executable(mxl-fabrics-demo-target target.cpp)
-target_link_libraries(mxl-fabrics-demo-target 
-    PRIVATE 
-        mxl-fabrics-demo-common)
-
-add_executable(mxl-fabrics-demo-initiator initiator.cpp)
-target_link_libraries(mxl-fabrics-demo-initiator 
+add_executable(mxl-fabrics-demo-target)
+target_sources(mxl-fabrics-demo-target
+    PRIVATE
+        target.cpp)
+target_link_libraries(mxl-fabrics-demo-target
     PRIVATE
         mxl-fabrics-demo-common)
+set_target_properties(mxl-fabrics-demo-target
+    PROPERTIES
+        C_EXTENSIONS   OFF
+        CXX_EXTENSIONS OFF
+        INSTALL_RPATH  "${MXL_TOOLS_INSTALL_RPATH}")
+install(TARGETS mxl-fabrics-demo-target
+    RUNTIME DESTINATION bin)
 
-set_target_properties(
-    mxl-fabrics-demo-common
-    mxl-fabrics-demo-target
-    mxl-fabrics-demo-initiator
-        PROPERTIES
-            C_EXTENSIONS   OFF
-            CXX_EXTENSIONS OFF
-            INSTALL_RPATH  "${MXL_TOOLS_INSTALL_RPATH}"
-    )
-
-install(TARGETS mxl-fabrics-demo-target mxl-fabrics-demo-initiator
-        RUNTIME DESTINATION bin)
+add_executable(mxl-fabrics-demo-initiator)
+target_sources(mxl-fabrics-demo-initiator
+    PRIVATE
+        initiator.cpp)
+target_link_libraries(mxl-fabrics-demo-initiator
+    PRIVATE
+        mxl-fabrics-demo-common)
+set_target_properties(mxl-fabrics-demo-initiator
+    PROPERTIES
+        C_EXTENSIONS   OFF
+        CXX_EXTENSIONS OFF
+        INSTALL_RPATH  "${MXL_TOOLS_INSTALL_RPATH}")
+install(TARGETS mxl-fabrics-demo-initiator
+    RUNTIME DESTINATION bin)
