@@ -1666,6 +1666,11 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
 TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Samples across the ring wrap keeps the data",
     "[Fabrics][Transfer][Flows][Samples][Wrap]")
 {
+    if (!mxl::tests::isShmProviderAvailable())
+    {
+        SKIP("libfabric has no shm provider on this platform");
+    }
+
     // shm does not report FI_ORDER_WAW and has a tx iov_limit of 4. With 8 channels every transfer needs more iovs than that, so the
     // initiator sends it from its staging buffer. The second transfer wraps around the end of the source ring buffer.
     constexpr auto channelCount = 8U;
@@ -1788,6 +1793,11 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Sa
 TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics: Transfer Samples refused by a full queue can be retried",
     "[Fabrics][Transfer][Flows][Samples][Queue]")
 {
+    if (!mxl::tests::isShmProviderAvailable())
+    {
+        SKIP("libfabric has no shm provider on this platform");
+    }
+
     // shm does not report FI_ORDER_WAW, so the initiator posts one transfer at a time and queues the others. Without progress calls
     // the queue fills up and a transfer is refused with MXL_ERR_NOT_READY. The refused transfer must not change the queued transfers,
     // and a retry with the same arguments must deliver it.

@@ -17,6 +17,7 @@
 #include <mxl/fabrics.h>
 #include "mxl/flow.h"
 #include "../Utils.hpp"
+#include "ShmProvider.hpp"
 
 namespace
 {
@@ -115,6 +116,11 @@ namespace
             : _targetDomain()
             , _initiatorDomain()
         {
+            if (ProviderType::provider == MXL_FABRICS_PROVIDER_SHM && !mxl::tests::isShmProviderAvailable())
+            {
+                SKIP("libfabric has no shm provider on this platform");
+            }
+
             _initiatorInstance = mxlCreateInstance(_initiatorDomain.c_str(), nullptr);
             if (_initiatorInstance == nullptr)
             {
