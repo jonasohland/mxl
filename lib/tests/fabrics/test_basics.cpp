@@ -518,6 +518,11 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics connection o
     {
         REQUIRE(mxlFabricsInitiatorTransferGrain(initiator, grainIndex, 0, 1) == MXL_STATUS_OK);
     }
+
+    // Some providers deliver a completion on the initiator only after the target has made progress, and reading is the only way to make progress on a
+    // target. Read at most 1 grain so there are still grains in the queue to read after the disconnect. This single read should cause all writes to
+    // complete.
+    constexpr auto maxGrainsReadBeforeDisconnect = 1;
     auto grainsRead = 0;
     pollUntilSuccess(
         [&]()
@@ -526,7 +531,7 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics connection o
             {
                 return true;
             }
-            if (mxlFabricsTargetReadGrainNonBlocking(target, &dummyIndex) == MXL_STATUS_OK)
+            if ((grainsRead < maxGrainsReadBeforeDisconnect) && (mxlFabricsTargetReadGrainNonBlocking(target, &dummyIndex) == MXL_STATUS_OK))
             {
                 ++grainsRead;
             }
@@ -534,7 +539,6 @@ TEST_CASE_PERSISTENT_FIXTURE(mxl::tests::mxlDomainFixture, "Fabrics connection o
         },
         POLL_TIMEOUT,
         "Initiator did not complete the transfers in 5 seconds");
-    REQUIRE(grainsRead < grainCount);
 
     // close the connection and wait until the initiator has finished the shutdown.
     REQUIRE(mxlFabricsInitiatorRemoveTarget(initiator, targetInfo) == MXL_STATUS_OK);
