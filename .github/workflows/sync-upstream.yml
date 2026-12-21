@@ -42,7 +42,7 @@ env:
   PATCH_BRANCH: nix-patches
   TARGET_PREFIX: nix
   # Space-separated branch names of this fork.
-  FORK_BRANCHES:
+  FORK_BRANCHES: preview/v1.1.1
 jobs:
   sync:
     if: github.repository == 'jonasohland/mxl'
