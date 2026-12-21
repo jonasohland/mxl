@@ -9,6 +9,8 @@ CMakeUserPresets.json
 
 .idea
 .vscode
+# direnv cache
+.direnv/
 
 site
 
