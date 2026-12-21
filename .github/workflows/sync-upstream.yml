@@ -56,6 +56,9 @@ jobs:
       - name: Sync branches
         env:
           GH_TOKEN: ${{ github.token }}
+          # gh picks the remote named upstream as its default repository. Point
+          # it at the fork so that issues are opened here.
+          GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           # Actions runs this script with bash -e. Turn that off so that one
