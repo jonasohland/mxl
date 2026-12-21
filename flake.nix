@@ -210,6 +210,18 @@
           gst-launch = mkApp pkgs.gst-mxl-env "gst-launch-1.0";
           gst-inspect = mkApp pkgs.gst-mxl-env "gst-inspect-1.0";
         }
+        // {
+          update-origin-main = mkApp (pkgs.writeShellApplication {
+            name = "update-origin-main";
+            runtimeInputs = with pkgs; [ git ];
+            text = ''
+              if [ ! -z "$(git status --porcelain)" ] ; then echo "tree is dirty"; exit 1; fi
+              git fetch dmf-mxl
+              git switch main
+              git reset --hard dmf-mxl/main
+            '';
+          }) "update-origin-main";
+        }
       );
 
       devShells = forAllSystems (
