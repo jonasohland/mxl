@@ -221,6 +221,23 @@
               git reset --hard dmf-mxl/main
             '';
           }) "update-origin-main";
+
+          restore-envrc = mkApp (pkgs.writeShellApplication {
+            name = "restore-envrc";
+            runtimeInputs = with pkgs; [ git ];
+            text = ''
+              cd "$(git rev-parse --show-toplevel)"
+              if [ ! -f .envrc ]; then echo ".envrc does not exist"; exit 1; fi
+              # Write the file to the working tree only, so the index is not changed.
+              git restore --source=nix-patches --worktree -- .envrc
+              exclude="$(git rev-parse --git-path info/exclude)"
+              mkdir -p "$(dirname "$exclude")"
+              touch "$exclude"
+              for entry in .envrc .direnv; do
+                grep -qxF "$entry" "$exclude" || echo "$entry" >> "$exclude"
+              done
+            '';
+          }) "restore-envrc";
         }
       );
 
